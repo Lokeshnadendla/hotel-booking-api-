@@ -1,0 +1,379 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns:http="http://www.mulesoft.org/schema/mule/http"
+	xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+	
+	<http:listener-config name="HTTP_Listener_config" doc:name="HTTP Listener config" doc:id="da0c4e68-945c-4af2-9f4c-b4c247b2fbef" >
+		<http:listener-connection host="0.0.0.0" port="8081" />
+	</http:listener-config>
+	
+	<db:config name="Database_Config" doc:name="Database Config" doc:id="af9a9aea-58fe-433e-a241-6f923fe04bf7" >
+		<db:my-sql-connection host="localhost" port="3306" user="root" password="lokesh" database="hotel_booking" />
+	</db:config>
+
+	<!-- ============================================ -->
+	<!-- FLOW: POST /customers                        -->
+	<!-- ============================================ -->
+	<flow name="hotel-bookingFlow2" doc:id="2abbb8ba-79cb-4715-a5a5-978f1dae3192" >
+		<http:listener doc:name="Listener" doc:id="fd081838-fb29-47f0-b403-409a1941b31d" config-ref="HTTP_Listener_config" path="/customers" allowedMethods="POST" outputMimeType="application/json"/>
+		<choice doc:name="Choice" doc:id="231ea93d-60c3-4f64-94f1-de2cb3d1b7d5" >
+			<when expression="#[payload.name !=null and payload.email != null and payload.city != null]">
+				<set-variable value="#[payload.name]" doc:name="Set Variable" doc:id="08f041c6-fa12-4e7b-94e7-6a1b22a9f1d2" variableName="customerName" mimeType="application/json"/>
+				<set-variable value="#[payload.email]" doc:name="Set Variable" doc:id="4053123d-2b22-4c5c-b315-5f9e5de29df4" variableName="customerEmail" mimeType="application/json"/>
+				<set-variable value="#[payload.city]" doc:name="Set Variable" doc:id="d7cb117a-06b3-4547-9360-27da6ea85857" variableName="customerCity" mimeType="application/json"/>
+				<db:insert doc:name="Insert" doc:id="aea60dc9-6641-4f3d-9619-2cf0f5ce8361" config-ref="Database_Config">
+					<db:sql ><![CDATA[INSERT INTO customers (name, email, city)
+VALUES (:name, :email, :city)]]></db:sql>
+					<db:input-parameters ><![CDATA[#[{
+    name: payload.name,
+    email: payload.email,
+    city: payload.city
+}]]]></db:input-parameters>
+				</db:insert>
+				<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;    message: "Customer created successfully",&#10;    customerName: vars.customerName,&#10;    customerEmail: vars.customerEmail,&#10;    location: vars.customerCity&#10;}]' doc:name="Set Payload" doc:id="ac3a669a-fc53-421b-9c09-76e2b0666e62" mimeType="application/json"/>
+			</when>
+			<otherwise >
+				<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;    message: "Invalid customer data",&#10;    error: "name, email and city are required"&#10;}]' doc:name="Set Payload" doc:id="a1d00cfa-a5e8-4d6e-bbc3-587daf8e76f0" mimeType="application/json"/>
+			</otherwise>
+		</choice>
+	</flow>
+
+	<!-- ============================================ -->
+	<!-- FLOW: DELETE /customers/{id}                 -->
+	<!-- ============================================ -->
+	<flow name="hotel-bookingFlow4" doc:id="6e18abe8-9bb1-47d5-923c-e2accb7b8b5d" >
+		<http:listener doc:name="Listener" doc:id="a7f54554-5ad9-4d4d-a329-2dd4f4c5af00" config-ref="HTTP_Listener_config" path="/customers/{id}" allowedMethods="DELETE" outputMimeType="application/json"/>
+		<set-variable value="#[attributes.uriParams.id as Number]" doc:name="customerId" doc:id="6a0f8801-c303-45c0-8bdd-1d1ac9a4e1b4" variableName="customerId" mimeType="application/json"/>
+		<logger level="INFO" doc:name="Logger" doc:id="b1e79560-56d6-440f-a142-207b957eb17a" message='"Customer ID from URL: #[vars.customerId]"'/>
+		<db:delete doc:name="Delete" doc:id="cdcaed95-b93c-4fe4-9915-1b8ee9d3edf8" config-ref="Database_Config">
+			<db:sql ><![CDATA[DELETE FROM customers WHERE id = :id]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+    id: vars.customerId
+}]]]></db:input-parameters>
+		</db:delete>
+		<choice doc:name="Choice" doc:id="d36fb23e-83b7-45c4-8b38-d1127c899958" >
+			<when expression="#[payload &gt; 0]">
+				<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;    status: "success",&#10;    message: "Customer deleted successfully",&#10;    customerId: vars.customerId&#10;}]' doc:name="Set Payload" doc:id="3ad852e9-f267-4dfa-bb8b-dc416c9ef7a9" mimeType="application/json"/>
+			</when>
+			<otherwise >
+				<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;    status: "error",&#10;    message: "Customer not found",&#10;    customerId: vars.customerId&#10;}]' doc:name="Set Payload" doc:id="1a9e97c5-7990-4399-8e9b-9a1700406486" mimeType="application/json"/>
+			</otherwise>
+		</choice>
+	</flow>
+
+	<!-- ============================================ -->
+	<!-- FLOW: PUT /customers/{id}                    -->
+	<!-- ============================================ -->
+	<flow name="hotel-bookingFlow3" doc:id="1333bcb7-7c74-4f92-a5a1-348934d99e75" >
+		<http:listener doc:name="Listener" doc:id="0a3da8ab-52c6-4521-865f-f454a77fd983" config-ref="HTTP_Listener_config" path="/customers/{id}" allowedMethods="PUT" outputMimeType="application/json"/>
+		<set-variable value="#[attributes.uriParams.id as Number]" doc:name="Set Variable" doc:id="62288bd8-ba8f-4685-a187-b752a18c9b4d" variableName="customerId" mimeType="application/json"/>
+		<db:update doc:name="Update" doc:id="808ba17f-2a14-4811-9077-7b51fc7eb579" config-ref="Database_Config">
+			<db:sql ><![CDATA[UPDATE customers
+SET name = :name,
+    email = :email,
+    city = :city
+WHERE id = :id]]></db:sql>
+			<db:input-parameters ><![CDATA[{
+    name: payload.name,
+    email: payload.email,
+    city: payload.city,
+    id: vars.customerId
+}]]></db:input-parameters>
+		</db:update>
+		<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;    message: "Customer updated successfully",&#10;    customerId: vars.customerId&#10;}]' doc:name="Set Payload" doc:id="410524cd-a2f6-411d-ae46-5eac405a8ec1" mimeType="application/json"/>
+	</flow>
+
+	<!-- ============================================ -->
+	<!-- FLOW: POST /bookings (Create Booking)        -->
+	<!-- ============================================ -->
+	<flow name="hotel-bookingFlow7" doc:id="28156c80-7226-4519-9452-0fd982dd8199" >
+		<http:listener doc:name="Listener" doc:id="8494d9c3-ffdb-4c61-a6a9-36d0ddb9a329" config-ref="HTTP_Listener_config" path="/bookings" allowedMethods="POST" outputMimeType="application/json"/>
+		
+		<logger level="INFO" doc:name="Logger" doc:id="ee9dbc98-7dce-4491-97fa-625924607ac7" message='"Creating booking for customer: #[payload.customerId]"'/>
+		
+		<!-- ✅ FIXED: Removed space in variableName -->
+		<set-variable value="#[payload.customerId]" doc:name="Set Variable" doc:id="84c793d7-09e2-4435-88ed-fdef882c62ca" variableName="customerId" mimeType="application/json"/>
+		<set-variable value="#[payload.hotelId]" doc:name="Set Variable" doc:id="dcabab4a-f237-47cb-b27c-939ff8a69d1f" variableName="hotelId" mimeType="application/json"/>
+		<set-variable value="#['BK' ++ (now() as String {format: 'yyyyMMdd'}) ++ payload.customerId]" doc:name="Set Variable" doc:id="28073493-818c-4dc3-bd6b-f41dd4063fc1" variableName="bookingReference" mimeType="application/json"/>
+		
+		<db:insert doc:name="Insert" doc:id="adc56346-d09e-43c6-8818-17ba3e77ab00" config-ref="Database_Config">
+			<db:sql ><![CDATA[INSERT INTO bookings (booking_reference, customer_id, hotel_id, room_type, check_in, check_out, number_of_guests, total_price, status, special_requests)
+VALUES (:bookingReference, :customerId, :hotelId, :roomType, :checkIn, :checkOut, :guests, :totalPrice, :status, :specialRequests)]]></db:sql>
+			<db:input-parameters ><![CDATA[{
+    bookingReference: vars.bookingReference,
+    customerId: vars.customerId,
+    hotelId: vars.hotelId,
+    roomType: payload.roomType,
+    checkIn: payload.checkIn,
+    checkOut: payload.checkOut,
+    guests: payload.guests default 1,
+    totalPrice: payload.totalPrice,
+    status: payload.status default 'confirmed',
+    specialRequests: payload.specialRequests
+}]]></db:input-parameters>
+		</db:insert>
+		
+		<logger level="INFO" doc:name="Logger" doc:id="bdd83b93-41cd-493d-ba0d-53572d8088c9" message='"✅ Booking created with ID: #[payload.generatedKeys]"'/>
+		
+		<!-- ✅ FIXED: Using generatedKeys -->
+		<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;    status: "success",&#10;    message: "Booking created successfully",&#10;    bookingId: payload.generatedKeys,&#10;    bookingReference: vars.bookingReference,&#10;    customerId: vars.customerId,&#10;    hotelId: vars.hotelId&#10;}]' doc:name="Set Payload" doc:id="52f049dc-5940-43c9-ad1e-fdf711dfde98" mimeType="application/json"/>
+		
+		<error-handler >
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="716a712e-991f-44fa-b8af-82213b468e36" >
+				<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;    status: "error",&#10;    message: error.description&#10;}]' doc:name="Set Payload" doc:id="b30bc2ab-8ae1-4759-b5db-2e29676274b6" mimeType="application/json"/>
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+
+	<!-- ============================================ -->
+	<!-- FLOW: PUT /bookings/{id} (Update Booking)   -->
+	<!-- ============================================ -->
+	<flow name="hotel-bookingFlow8" doc:id="2dd0ae11-2a40-40ac-999c-f21a67c32780">
+	    <http:listener doc:name="Listener" doc:id="f02649c4-24e5-449d-9515-d5289f81fa93" 
+	                   config-ref="HTTP_Listener_config" path="/bookings/{id}" 
+	                   allowedMethods="PUT" outputMimeType="application/json"/>
+	    
+	    <set-variable value="#[attributes.uriParams.id as Number]" doc:name="Set Variable" 
+	                  doc:id="03d7ce10-fb83-46a5-919f-e2608478c598" variableName="bookingId" mimeType="application/json"/>
+	    
+	    <logger level="INFO" doc:name="Logger" doc:id="9a026881-9cf9-409d-a01d-2c21e938da8f" 
+	            message='"Updating booking ID: #[vars.bookingId]"'/>
+		<set-payload value="#[%dw 2.0 output application/java --- payload]" doc:name="Set Payload" doc:id="7c5e8cbb-cdbb-42e2-9d47-27586d3543ae" mimeType="application/json"/>
+		<db:select doc:name="Select" doc:id="ca1db85a-cbc5-431b-8c8c-952eff5aa2f9" config-ref="Database_Config">
+	        <db:sql><![CDATA[
+	            SELECT id FROM bookings WHERE id = :bookingId
+	        ]]></db:sql>
+	        <db:input-parameters><![CDATA[{
+    "bookingId": vars.bookingId  
+}]]></db:input-parameters>
+	    </db:select>
+	    
+	    <choice doc:name="Choice" doc:id="df026bfa-ff87-45c9-b880-ae83158b7fc3">
+	        <when expression="#[payload != null and sizeOf(payload) &gt; 0]">
+	            
+	            <logger level="INFO" message="✅ Booking exists, updating..." doc:name="Logger"/>
+	            
+	            <db:update doc:name="Update" doc:id="01031957-db7f-460b-9d46-08dfe6c2be62" config-ref="Database_Config">
+	                <db:sql><![CDATA[
+	                    UPDATE bookings 
+	                    SET 
+	                        room_type = :roomType,
+	                        check_in = :checkIn,
+	                        check_out = :checkOut,
+	                        number_of_guests = :guests,
+	                        total_price = :totalPrice,
+	                        status = :status,
+	                        special_requests = :specialRequests
+	                    WHERE id = :bookingId
+	                ]]></db:sql>
+	                <!-- ✅ FIXED: Clean input parameters -->
+	                <db:input-parameters><![CDATA[{
+    roomType: payload.roomType,
+    checkIn: payload.checkIn,
+    checkOut: payload.checkOut,
+    guests: payload.guests,
+    totalPrice: payload.totalPrice,
+    status: payload.status,
+    specialRequests: payload.specialRequests,
+    bookingId: vars.bookingId  
+}]]></db:input-parameters>
+	            </db:update>
+	            
+	            <logger level="INFO" doc:name="Logger" message='"✅ Booking updated successfully. Rows affected: #[payload]"'/>
+	            
+	            <set-payload value='#[%dw 2.0 output application/json --- {status: "success", message: "Booking updated successfully", bookingId: vars.bookingId}]' 
+	                         doc:name="Set Payload" mimeType="application/json"/>
+	            
+	        </when>
+	        <otherwise>
+	            <set-payload value='#[%dw 2.0 output application/json --- {status: "error", message: "Booking not found", bookingId: vars.bookingId}]' 
+	                         doc:name="Set Payload" mimeType="application/json"/>
+	        </otherwise>
+	    </choice>
+	    
+	    <error-handler>
+	        <on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate">
+	            <set-payload value='#[%dw 2.0 output application/json --- {status: "error", message: error.description}]' 
+	                         doc:name="Set Payload"/>
+	        </on-error-propagate>
+	    </error-handler>
+	</flow>
+
+	<!-- ============================================ -->
+	<!-- FLOW: DELETE /bookings/{id} (Cancel Booking) -->
+	<!-- ============================================ -->
+	<flow name="hotel-bookingFlow9" doc:id="9aa91c6e-c98f-4e16-af03-4ca565d1426b" >
+		<http:listener doc:name="Listener" doc:id="50b9d47d-decd-4acb-9824-c94c30ce99f0" config-ref="HTTP_Listener_config" path="/bookings/{id}" allowedMethods="DELETE" outputMimeType="application/json"/>
+		<set-variable value="#[attributes.uriParams.id as Number]" doc:name="Set Variable" doc:id="7661e33c-e31d-4fdb-85f1-dd0210c35929" variableName="bookingId" mimeType="application/json"/>
+		<logger level="INFO" doc:name="Logger" doc:id="824e30b1-ce60-4758-a2b6-2099fee3b32a" message='"Cancelling booking ID: #[vars.bookingId]"'/>
+		<db:delete doc:name="Delete" doc:id="69566ae2-de9a-4c9e-823a-52b943fdd593" config-ref="Database_Config">
+			<db:sql ><![CDATA[DELETE FROM bookings WHERE id = :bookingId]]></db:sql>
+			<db:input-parameters ><![CDATA[{
+    bookingId: vars.bookingId
+}]]></db:input-parameters>
+		</db:delete>
+		<choice doc:name="Choice" doc:id="038c162d-0519-4891-aff7-30c238aabff1" >
+			<when expression="#[payload &gt; 0]	">
+				<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;    status: "success",&#10;    message: "Booking cancelled successfully",&#10;    bookingId: vars.bookingId&#10;}]' doc:name="Set Payload" doc:id="70e3cc49-f98b-4bd6-8e11-848ae404788d" mimeType="application/json"/>
+			</when>
+			<otherwise >
+				<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;    status: "error",&#10;    message: "Booking not found",&#10;    bookingId: vars.bookingId&#10;}]' doc:name="Set Payload" doc:id="757b9e08-e8ad-4971-9173-94269084f663" mimeType="application/json"/>
+			</otherwise>
+		</choice>
+		<error-handler >
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="d3597bb2-cde9-4d63-b9ff-9646576986c3" >
+				<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;    status: "error",&#10;    message: error.description&#10;}]' doc:name="Set Payload" doc:id="aec3e16e-c733-47e7-b4ed-69a1bbb29022" />
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+
+	<!-- ============================================ -->
+	<!-- FLOW: GET /customers/{id}                    -->
+	<!-- ============================================ -->
+	<flow name="hotel-bookingFlow1" doc:id="90b31833-c44a-4dd0-9631-d6d83abd2938" >
+		<http:listener doc:name="Listener" doc:id="53999b00-2fbc-43f2-a909-623cc114a74d" config-ref="HTTP_Listener_config" path="/customers/{id}" allowedMethods="GET" outputMimeType="application/json"/>
+		<db:select doc:name="Select" doc:id="eb1becb1-0d12-4a78-adec-1044c1695b8b" config-ref="Database_Config">
+			<db:sql ><![CDATA[SELECT id, name, email, city
+FROM customers
+WHERE id = :id]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+    id: attributes.uriParams.id as Number
+}]]]></db:input-parameters>
+		</db:select>
+		<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;payload]' doc:name="Set Payload" doc:id="c4465d6a-6c1c-46e5-a586-5044f1ed1ac5" mimeType="application/json"/>
+	</flow>
+
+	<!-- ============================================ -->
+	<!-- FLOW: GET /bookings (All Bookings)           -->
+	<!-- ============================================ -->
+	<flow name="hotel-bookingFlow5" doc:id="d570c1ab-ab18-4d3a-a784-20fe57620061" >
+		<http:listener doc:name="Listener" doc:id="a4218c0b-d968-4315-8790-26f943806fa9" config-ref="HTTP_Listener_config" path="/bookings" allowedMethods="GET" outputMimeType="application/json"/>
+		<logger level="INFO" doc:name="Logger" doc:id="f2a56ea8-8233-4c85-bf0c-cd12aafcdf70" message='"Fetching all bookings"'/>
+		<db:select doc:name="Select" doc:id="6a8a609a-ade6-41d7-a459-29016e71c5c9" config-ref="Database_Config">
+			<db:sql ><![CDATA[SELECT 
+    b.id,
+    b.booking_reference,
+    b.customer_id,
+    c.name AS customer_name,
+    c.city AS customer_city,
+    b.hotel_id,
+    h.name AS hotel_name,
+    h.city AS hotel_city,
+    b.room_type,
+    b.check_in,
+    b.check_out,
+    DATEDIFF(b.check_out, b.check_in) AS nights,
+    b.total_price,
+    b.status,
+    b.special_requests,
+    b.booking_date
+FROM bookings b
+JOIN customers c ON b.customer_id = c.id
+JOIN hotels h ON b.hotel_id = h.id
+ORDER BY b.check_in DESC]]></db:sql>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="a65ec81c-35bd-4f0b-b5fc-4bb256cd4278" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    status: "success",
+    totalBookings: sizeOf(payload),
+    bookings: payload map (booking) -> {
+        bookingId: booking.id,
+        reference: booking.booking_reference,
+        customer: {
+            id: booking.customer_id,
+            name: booking.customer_name,
+            city: booking.customer_city
+        },
+        hotel: {
+            id: booking.hotel_id,
+            name: booking.hotel_name,
+            city: booking.hotel_city
+        },
+        roomType: booking.room_type,
+        checkIn: booking.check_in,
+        checkOut: booking.check_out,
+        nights: booking.nights,
+        totalPrice: booking.total_price,
+        status: booking.status,
+        specialRequests: booking.special_requests,
+        bookingDate: booking.booking_date
+    }
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<error-handler >
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="9dc4e759-35bd-4210-a473-26e36e88b4e0" >
+				<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;    status: "error",&#10;    message: error.description&#10;}]' doc:name="Set Payload" doc:id="a0e2ddf7-f783-47b5-8b01-9895ef394295" />
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+
+	<!-- ============================================ -->
+	<!-- FLOW: GET /bookings/{id} (Single Booking)    -->
+	<!-- ============================================ -->
+	<flow name="hotel-bookingFlow6" doc:id="f25b3177-2191-4f2c-8216-394001fe3732" >
+		<http:listener doc:name="Listener" doc:id="20aed71c-3fd4-4343-9a53-a4a7bc60a9d4" config-ref="HTTP_Listener_config" path="/bookings/{id}" allowedMethods="GET" outputMimeType="application/json"/>
+		<set-variable value="#[attributes.uriParams.id as Number]" doc:name="Set Variable" doc:id="c313ffa1-67f2-4ac3-89df-9fb61998da56" variableName="bookingId" mimeType="application/json"/>
+		<logger level="INFO" doc:name="Logger" doc:id="27c6decb-adca-4841-8849-851379e2cea9" message=' "Fetching booking ID: #[vars.bookingId]"'/>
+		<db:select doc:name="Select" doc:id="4a0c1822-cb61-4ae2-b027-9d61b0d21bba" config-ref="Database_Config">
+			<db:sql ><![CDATA[SELECT 
+    b.id,
+    b.booking_reference,
+    b.customer_id,
+    c.name AS customer_name,
+    c.email AS customer_email,
+    c.city AS customer_city,
+    b.hotel_id,
+    h.name AS hotel_name,
+    h.city AS hotel_city,
+    h.rating AS hotel_rating,
+    b.room_type,
+    b.check_in,
+    b.check_out,
+    DATEDIFF(b.check_out, b.check_in) AS nights,
+    b.number_of_guests,
+    b.total_price,
+    b.status,
+    b.special_requests,
+    b.booking_date
+FROM bookings b
+JOIN customers c ON b.customer_id = c.id
+JOIN hotels h ON b.hotel_id = h.id
+WHERE b.id = :bookingId]]></db:sql>
+		</db:select>
+		<choice doc:name="Choice" doc:id="185e2c5c-9c07-4f2b-b549-1c8a676b3e49" >
+			<when expression=" #[payload != null and sizeOf(payload) &gt; 0]">
+				<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;    status: "success",&#10;    booking: {&#10;        bookingId: payload[0].id,&#10;        reference: payload[0].booking_reference,&#10;        customer: {&#10;            id: payload[0].customer_id,&#10;            name: payload[0].customer_name,&#10;            email: payload[0].customer_email,&#10;            city: payload[0].customer_city&#10;        },&#10;        hotel: {&#10;            id: payload[0].hotel_id,&#10;            name: payload[0].hotel_name,&#10;            city: payload[0].hotel_city,&#10;            rating: payload[0].hotel_rating&#10;        },&#10;        roomType: payload[0].room_type,&#10;        checkIn: payload[0].check_in,&#10;        checkOut: payload[0].check_out,&#10;        nights: payload[0].nights,&#10;        guests: payload[0].number_of_guests,&#10;        totalPrice: payload[0].total_price,&#10;        status: payload[0].status,&#10;        specialRequests: payload[0].special_requests,&#10;        bookingDate: payload[0].booking_date&#10;    }&#10;}]' doc:name="Set Payload" doc:id="6694f26e-67a0-4109-b09b-f3657c8015c8" mimeType="application/json"/>
+			</when>
+			<otherwise >
+				<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;    status: "error",&#10;    message: "Booking not found",&#10;    bookingId: vars.bookingId&#10;}]' doc:name="Set Payload" doc:id="3f7960d3-496c-4ece-bf9c-c80b1bda053c" mimeType="application/json"/>
+			</otherwise>
+		</choice>
+		<error-handler >
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="90bd23a6-9720-4ade-ac34-d40afb592368" >
+				<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;{&#10;    status: "error",&#10;    message: error.description&#10;}]' doc:name="Set Payload" doc:id="32944ede-7ae8-4235-ba42-a53646e3ae6f" />
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+
+	<!-- ============================================ -->
+	<!-- FLOW: GET /customers (All Customers)        -->
+	<!-- ============================================ -->
+	<flow name="hotel-bookingFlow" doc:id="e7daaccb-8e9d-4c1b-bdd5-afa07cbf3ed6" >
+		<http:listener doc:name="Listener" doc:id="77f94c93-30fc-40cc-a098-7fa0c6051ad4" config-ref="HTTP_Listener_config" path="/customers" outputMimeType="application/json"/>
+		<db:select doc:name="Select" doc:id="52569353-db2f-48e6-be51-41f2b86d59b7" config-ref="Database_Config">
+			<db:sql ><![CDATA[SELECT id, name, email, city
+FROM customers;]]></db:sql>
+		</db:select>
+		<set-payload value='#[%dw 2.0&#10;output application/json&#10;---&#10;payload]' doc:name="Set Payload" doc:id="a0187472-f4de-468e-b593-ba81a33f6bc4" mimeType="application/json"/>
+	</flow>
+
+</mule>
